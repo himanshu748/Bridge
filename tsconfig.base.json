@@ -10,7 +10,8 @@
     "paths": {
       "@match-maker/db": ["packages/db/src/index.ts"],
       "@match-maker/auth": ["packages/auth/src/index.ts"],
-      "@match-maker/email": ["packages/email/src/index.ts"]
+      "@match-maker/email": ["packages/email/src/index.ts"],
+      "@match-maker/engine": ["packages/engine/src/index.ts"]
     },
     "allowJs": true,
     "checkJs": false,
