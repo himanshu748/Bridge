@@ -1,293 +1,170 @@
-# Mr. Bridge - Professional Networking Matchmaking App
+# Mr. Bridge
 
-A Next.js-based web application that facilitates professional networking by matching attendees at events based on their profiles and interests.
+**Meet the right people at an event, not just the people you already know.**
 
-## Features
+Mr. Bridge is an open-source event networking application by Lucknow AI Labs.
+It helps organizers create a space for professional introductions and helps
+registered participants discover relevant people, understand why they might
+want to meet, and agree to connect.
 
-- **Authentication**: Dual authentication options
-  - Email-based authentication via Google OAuth (Supabase)
-  - Phone-based authentication via OTP (Supabase + Twilio)
-- **Profile Management**: View professional profiles with skills, experience, and interests
-- **Smart Matching**: AI-powered matchmaking using Google Gemini API
-- **Excel Integration**: Bulk import attendee data from Excel files
-- **Database**: Supabase PostgreSQL backend with Row Level Security
+## What you can do
 
----
+- **Organize an event:** create events, import an attendee roster from a
+  spreadsheet, configure profile questions, matching intents and venue zones,
+  and review matching activity and analytics.
+- **Join as a participant:** claim a rostered attendee account, complete an
+  event profile, browse ranked matches and search for people, skills or
+  collaboration opportunities within the event.
+- **Make an introduction:** request and respond to introductions. Contact
+  details are revealed after mutual acceptance; venue zone requests help
+  accepted connections arrange an in-person meeting.
 
-## Prerequisites
+The [participant and organizer flow](docs/END_TO_END_FLOW.md) describes the
+complete journey. The [matching pipeline](docs/BRIDGE_ENGINE_PIPELINE.md)
+explains how candidate retrieval, intent filtering, weighted scoring and
+optional model reranking work. Matching runs asynchronously after profile
+updates; a participant can also search directly.
 
-Before running this project, ensure you have:
+## Contribute without service accounts
 
-- **Node.js**: v18 or higher
-- **npm**: v9 or higher
-- **Git**: For version control
-- **Supabase Account**: Free tier available at [supabase.com](https://supabase.com)
-- **Google API Key**: For OAuth and Gemini API access
-- **Twilio Account** (optional): For SMS-based OTP authentication
+Use Node.js **22 or newer** (`.nvmrc` selects 22), npm and Git. A normal npm
+install downloads the locked dependencies, but basic code checks and unit tests
+do not require a live event, database, API key, or cloud account.
 
----
-
-## Installation
-
-### 1. Clone the Repository
-
-```bash
-git clone https://github.com/LucknowAI/Bridge.git
+```sh
+git clone https://github.com/himanshu748/Bridge.git
 cd Bridge
-```
-
-### 2. Install Dependencies
-
-```bash
-npm install
-```
-
-### 3. Environment Setup
-
-Copy the environment template and fill in your values:
-
-```bash
-cp .env.example .env.local
-```
-
-Edit `.env.local` and add your credentials:
-
-```env
-# Supabase — Get these from your Supabase project settings > API
-NEXT_PUBLIC_SUPABASE_URL=your_supabase_project_url
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
-
-# Service key — NEVER expose to browser, server/scripts only
-SUPABASE_SERVICE_KEY=your_supabase_service_role_key
-
-# Gemini API — server-side only
-GEMINI_API_KEY=your_gemini_api_key_here
-```
-
-#### Getting Supabase Credentials:
-1. Create a project at [supabase.com](https://supabase.com)
-2. Go to **Settings > API** in your project dashboard
-3. Copy the Project URL and Anon Key
-4. Copy the Service Role Key (keep this secret!)
-
-#### Getting Gemini API Key:
-1. Go to [Google AI Studio](https://aistudio.google.com/app/apikey)
-2. Create a new API key
-3. Add it to your `.env.local`
-
----
-
-## Database Setup
-
-### 1. Create Tables in Supabase
-
-1. Go to your Supabase project dashboard
-2. Navigate to **SQL Editor**
-3. Create a new query and run the SQL schema from [database/schema.sql](database/schema.sql):
-
-```bash
-# Or use the Supabase CLI if installed
-supabase db push
-```
-
-### 2. Import Attendees Data
-
-Once the database is set up, import attendee data from Excel:
-
-```bash
-node database/import-attendees.js
-```
-
-This script reads `attendees.xlsx` and bulk-inserts records into the `registered_attendees` table using the service role key.
-
----
-
-## Running the Project
-
-### Development Mode
-
-```bash
-npm run dev
-```
-
-The application will be available at `http://localhost:3000`
-
-### Production Build
-
-```bash
-npm run build
-npm start
-```
-
-### Linting
-
-```bash
+npm ci
+npm run typecheck
 npm run lint
+npm test -- tests/unit
 ```
 
----
+To start with a smaller test scope:
 
-## Project Structure
-
-```
-Mr. Bridge/
-├── app/                          # Next.js app directory
-│   ├── layout.jsx               # Root layout component
-│   ├── page.jsx                 # Home page
-│   ├── login.jsx                # Login page
-│   ├── MatchApp.jsx             # Main matchmaking interface
-│   ├── api/                     # API routes
-│   │   ├── lookup-email/        # Check if email registered
-│   │   └── match/               # Matchmaking endpoint
-│   └── auth/                    # Authentication pages
-│       └── callback/            # OAuth callback handler
-├── backend/                      # Backend utilities
-│   └── authcallback.jsx         # OAuth callback logic
-├── database/                     # Database scripts
-│   ├── schema.sql               # SQL schema definition
-│   └── import-attendees.js      # Bulk import script
-├── public/                       # Static assets
-├── .env.example                  # Environment variables template
-├── next.config.mjs              # Next.js configuration
-├── package.json                 # Dependencies & scripts
-└── ReadMe.md                    # This file
+```sh
+npm test -- tests/unit/matching-pipeline.test.ts tests/unit/form-state.test.ts
 ```
 
----
+These suites use fixtures and stubbed dependencies. Integration tests require
+local PostgreSQL and Keycloak; the CI workflow explicitly requires those
+services so that a skipped integration suite is not reported as a pass.
+Browser acceptance tests additionally run the built web application and worker.
+See [CI](.github/workflows/ci.yml) for the complete verification sequence.
 
-## Authentication Workflow
+## Run a local demo
 
-The following diagram shows how users are authenticated in the system:
+The local Docker Compose stack starts PostgreSQL with pgvector, Keycloak,
+a migration/seed task, the web app and a background matching worker. It uses
+synthetic seed attendees so no real roster is needed.
 
-```mermaid
-graph TD
-    A[User enters phone/email] --> B[Check registered_attendees table]
-    B --> C{Found in table?}
-    C -->|No| D[Block Access]
-    C -->|Yes| E{Contact method?}
-    E -->|Phone| F[Send OTP via Twilio]
-    E -->|Email| G[Google OAuth Redirect]
-    F --> H[Verify OTP]
-    G --> I[Verify email matches]
-    H --> J[onAuthSuccess]
-    I --> J
-    J --> K[Load Matchmaking App]
-```
+Requires Docker with Compose, and network access to download dependencies and
+container images. Use an isolated local development environment, not a public
+host or production database.
 
----
+1. Copy the [environment template](.env.example) to `.env` in a fresh checkout.
 
-## API Endpoints
+   ```sh
+   cp .env.example .env
+   ```
 
-### Check Email Registration
-- **Endpoint**: `POST /api/lookup-email`
-- **Body**: `{ email: string }`
-- **Response**: `{ registered: boolean }`
+2. For a local demo without paid model or e-mail requests, keep the local
+   database and Keycloak configuration, and set these values in `.env`:
 
-### Get Matches
-- **Endpoint**: `POST /api/match`
-- **Body**: `{ userId: uuid, limit?: number }`
-- **Response**: `{ matches: Array<Profile> }`
+   ```dotenv
+   DEFAULT_EVENT_SLUG=demo
+   SEED_ON_MIGRATE=true
+   EMBEDDING_PROVIDER=hash
+   GEMINI_API_KEY=
+   RESEND_API_KEY=
+   GOOGLE_CLIENT_ID=
+   GOOGLE_CLIENT_SECRET=
+   EMAIL_DEV_FALLBACK=true
+   ```
 
----
+   The hash embedding backend is deterministic and runs locally. Without a
+   Gemini key, the optional LLM reranker is disabled. Development e-mail
+   fallback is for the isolated demo only; never enable it in production.
 
-## Environment Variables Reference
+3. Start the services and inspect startup logs:
 
-| Variable | Type | Required | Description |
-|----------|------|----------|-------------|
-| `NEXT_PUBLIC_SUPABASE_URL` | String | Yes | Your Supabase project URL |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | String | Yes | Supabase anonymous key (safe for client) |
-| `SUPABASE_SERVICE_KEY` | String | Yes | Supabase service role key (server-only) |
-| `GEMINI_API_KEY` | String | Yes | Google Gemini API key (server-only) |
+   ```sh
+   docker compose up -d --build
+   docker compose ps
+   docker compose logs -f web
+   ```
 
-**Security Note**: Variables prefixed with `NEXT_PUBLIC_` are exposed to the browser. Never expose service keys or API keys with this prefix.
+4. Navigate to `http://localhost:3000/e/demo` using the default port. The
+   [development seed](packages/db/src/seed.ts) includes an organizer account
+   (`organizer@example.com`) and participant accounts such as
+   `aarav@example.com`. Use the development e-mail sign-in flow for these
+   synthetic users. In the local fallback mode the web service writes the
+   development login message to its log rather than sending real e-mail.
+   Treat login messages as private and do not share them.
 
----
+5. Stop the local services when finished:
 
-## Database Schema Overview
+   ```sh
+   docker compose down
+   ```
 
-### `registered_attendees`
-Stores user profile information imported from Excel.
+The local stack is separate from production. To diagnose a failed startup,
+check `docker compose ps`, inspect the local `migrate`, `web`, `worker` and
+`keycloak` logs, and consult the [operations runbook](docs/OPERATIONS.md).
+Use only synthetic attendee data in screenshots, fixtures and bug reports.
 
-| Column | Type | Notes |
-|--------|------|-------|
-| `id` | UUID | Primary key |
-| `name` | Text | Full name |
-| `email` | Text | Unique email |
-| `phone` | Text | E.164 format (+919876543210) |
-| `about_me` | Text | Profile bio |
-| `designation` | Text | Job title |
-| `domain` | Text | Professional domain |
-| `self_description` | Text | Self introduction |
-| `years_of_experience` | Integer | Experience in years |
-| `most_impressive_build` | Text | Notable achievement |
-| `created_at` | Timestamp | Record creation time |
+## Architecture
 
-### `match_sessions`
-Tracks matchmaking sessions and connections.
+Mr. Bridge uses an npm-workspace monorepo and keeps domain rules separate from
+infrastructure. The Next.js application calls use cases through explicit ports.
+PostgreSQL holds event records, participant profiles, matching jobs and matches;
+Keycloak supplies identity, and background workers handle queued computation.
 
----
+| Path | Purpose |
+| --- | --- |
+| [`apps/web/app`](apps/web/app) | Next.js screens, route handlers and server actions |
+| [`apps/web/src/domain`](apps/web/src/domain) | Participant, connection and matching business rules |
+| [`apps/web/src/application`](apps/web/src/application) | Use cases and adapter ports |
+| [`apps/web/src/infrastructure`](apps/web/src/infrastructure) | Persistence, cache and model-provider adapters |
+| [`packages/auth`](packages/auth) | Identity and local login configuration |
+| [`packages/db`](packages/db) | PostgreSQL migrations, repositories and worker jobs |
+| [`packages/email`](packages/email) | Notification and login e-mail adapter |
+| [`tests`](tests) | Unit, integration and browser acceptance tests |
+| [`infra`](infra) | Container and infrastructure definitions |
 
-## Troubleshooting
+See [project structure](docs/PROJECT_STRUCTURE.md), [matching and search
+pipeline](docs/BRIDGE_ENGINE_PIPELINE.md), and [the end-to-end
+flow](docs/END_TO_END_FLOW.md) for details.
 
-### Issue: "Invalid API key" error
-- **Solution**: Verify your Gemini API key in `.env.local`
-- Check that the key has the necessary permissions
+### Optional integrations
 
-### Issue: "Supabase connection failed"
-- **Solution**: Verify URL and anon key are correct
-- Check your Supabase project is active
-- Ensure Row Level Security policies are properly configured
+- **Gemini:** configured via server-side `GEMINI_API_KEY` for model-backed
+  embeddings or reranking. A local embedding endpoint is also supported.
+- **Redis:** optional Upstash cache, with PostgreSQL available as a fallback.
+- **Google sign-in and Resend:** optional Google identity configuration with
+  Keycloak and real e-mail delivery. Refer to the local template and
+  [production roadmap](docs/PRODUCTION_ROADMAP.md) for configuration details.
 
-### Issue: "Module not found" errors
-- **Solution**: Run `npm install` again
-- Delete `node_modules` and `package-lock.json`, then reinstall
-- Verify Node.js version (v18+)
-
-### Issue: Excel import not working
-- **Solution**: Ensure `attendees.xlsx` exists in the project root
-- Verify column headers match the schema
-- Check that `SUPABASE_SERVICE_KEY` is set correctly
-
-### Issue: "Twillo is not working and niether the routes for it is correct and connected"
-- It won't since we are using OAuth signin methods/Google signin for logins via registered ids and OTP verification over registered mail for signins via registered phone numbers
-
----
-
-## Development Tips
-
-- **Hot Reload**: Next.js automatically reloads on file changes during `npm run dev`
-- **Database Debugging**: Use Supabase dashboard to inspect tables and policies
-- **API Testing**: Use VS Code REST Client or Postman to test API endpoints
-- **Environment Variables**: Restart dev server after changing `.env.local`
-
----
+Provider credentials stay server-side. Do not commit `.env`, real attendee
+exports, private logs or credentials. Keep synthetic and real event data
+separate. Live provider availability, results and costs are not guaranteed by
+this repository.
 
 ## Contributing
 
-We welcome contributions! Please:
+Review the [architecture](docs/PROJECT_STRUCTURE.md) and [existing
+issues](https://github.com/himanshu748/Bridge/issues) before starting. Open a
+focused issue describing a reproducible problem or a clear product improvement;
+for a pull request, include the affected flow, what changed, exact tests, and
+screenshots using only synthetic data for UI changes. Preserve existing event
+journeys, matching rules and data-handling behavior unless the change is scoped
+to them.
 
-1. Fork the repository
-2. Create a feature branch: `git checkout -b feature/your-feature`
-3. Commit changes: `git commit -m "Add your feature"`
-4. Push to branch: `git push origin feature/your-feature`
-5. Submit a Pull Request
-
----
+**Maintainer note:** [`deploy.yml`](.github/workflows/deploy.yml) is configured
+to run on pushes to `main`. Coordinate a merge, including documentation-only
+changes, with the Lucknow AI Labs maintainer and release process. Do not use
+production infrastructure or credentials to test contributor changes.
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
----
-
-## Support & Contact
-
-For questions or issues:
-- Open an issue on [GitHub](https://github.com/LucknowAI/Bridge/issues)
-- Check existing documentation in the repository
-- Contact the development team
-
----
-
-**Last Updated**: May 2026  
-**Repository**: [LucknowAI/Bridge](https://github.com/LucknowAI/Bridge)
+[MIT](LICENSE). Copyright (c) 2026 Lucknow AI Labs.
